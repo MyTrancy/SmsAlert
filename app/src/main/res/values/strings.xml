@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">短信强提醒</string>
+    <string name="channel_alarm_name">强提醒告警</string>
+    <string name="channel_alarm_desc">命中短信规则时触发的高优先级强提醒通知</string>
+</resources>
