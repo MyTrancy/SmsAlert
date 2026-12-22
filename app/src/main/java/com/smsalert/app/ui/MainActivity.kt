@@ -1,12 +1,14 @@
 package com.smsalert.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,7 +74,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import com.smsalert.app.BuildConfig
 import com.smsalert.app.data.RuleStore
 import com.smsalert.app.model.AlertHistoryItem
 import com.smsalert.app.model.AlertRule
@@ -114,6 +122,30 @@ private fun SmsAlertMainScreen(store: RuleStore) {
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasNotificationAccess by remember {
+        mutableStateOf(isNotificationListenerEnabled(context))
+    }
+
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner == null) {
+            onDispose {}
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    hasSmsPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECEIVE_SMS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    hasNotificationAccess = isNotificationListenerEnabled(context)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -132,6 +164,18 @@ private fun SmsAlertMainScreen(store: RuleStore) {
             }
         }
         permissionLauncher.launch(perms.toTypedArray())
+    }
+
+    val requestNotificationAccess = {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            Toast.makeText(context, "请在系统设置中开启「通知使用权」", Toast.LENGTH_LONG).show()
+        }
+        Unit
     }
 
     if (showEditor) {
@@ -163,7 +207,7 @@ private fun SmsAlertMainScreen(store: RuleStore) {
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "v0.0.1 · 静音下仍走闹钟通道提醒",
+                            text = "v${BuildConfig.VERSION_NAME} · 广播 + 通知栏双通道短信监听",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -222,7 +266,9 @@ private fun SmsAlertMainScreen(store: RuleStore) {
                     modifier = Modifier.padding(innerPadding),
                     rules = rules,
                     hasSmsPermission = hasSmsPermission,
+                    hasNotificationAccess = hasNotificationAccess,
                     onRequestPermission = requestCorePermissions,
+                    onRequestNotificationAccess = requestNotificationAccess,
                     onToggleRule = { id ->
                         rules = rules.map {
                             if (it.id == id) it.copy(enabled = !it.enabled) else it
@@ -261,12 +307,19 @@ private fun SmsAlertMainScreen(store: RuleStore) {
     }
 }
 
+private fun isNotificationListenerEnabled(context: Context): Boolean {
+    return NotificationManagerCompat.getEnabledListenerPackages(context)
+        .contains(context.packageName)
+}
+
 @Composable
 private fun RulesListContent(
     modifier: Modifier,
     rules: List<AlertRule>,
     hasSmsPermission: Boolean,
+    hasNotificationAccess: Boolean,
     onRequestPermission: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
     onToggleRule: (String) -> Unit,
     onEditRule: (AlertRule) -> Unit,
     onDeleteRule: (String) -> Unit,
@@ -310,6 +363,38 @@ private fun RulesListContent(
             }
         }
 
+        if (!hasNotificationAccess) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "建议开启「通知使用权」",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "用于监听系统短信通知栏，防止验证码、106/12123 等通知类短信被系统广播拦截而漏接",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Button(onClick = onRequestNotificationAccess) {
+                            Text("去开启")
+                        }
+                    }
+                }
+            }
+        }
+
         items(rules, key = { it.id }) { rule ->
             RuleCard(
                 rule = rule,
@@ -328,13 +413,13 @@ private fun RulesListContent(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "App 通知监听（后续版本）",
+                        text = "短信双通道监听已就绪（0.0.2）",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "已预留统一触发器接口，后续版本可通过 NotificationListenerService 接入微信、钉钉等指定 App 通知。",
+                        text = "当前支持「SMS 广播 + 系统短信通知栏」双通道触发，自动去重防重复响铃；微信、钉钉等第三方 App 通知将在 0.0.3 版本开放。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
