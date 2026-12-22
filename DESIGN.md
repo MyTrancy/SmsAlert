@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **AI 生成声明**：本项目的设计文档、Android 原生源码与单元测试均由 **AI 编程助手 Google Antigravity** 辅助生成。
 
-- **当前版本**：`0.0.1`（`versionCode = 1`）
+- **当前版本**：`0.0.2`（`versionCode = 2`）
 - **平台**：Android 原生应用（Kotlin + Jetpack Compose，Material 3）
 - **最低系统版本**：Android 8.0（API 26）
 - **目标/编译版本**：Android 15（API 35）
@@ -15,7 +15,17 @@
 
 本项目按版本号依次记录每次迭代的**新增 / 改动 / 删除**内容，方便持续追踪功能演进。
 
-### `0.0.1`（当前版本）
+### `0.0.2`（当前版本）
+- **新增**
+  - 接入 `SmsNotificationListenerService`（`NotificationListenerService`），专注监听**系统默认短信 App**（通过 `Telephony.Sms.getDefaultSmsPackage` 识别并兼容常见系统短信包名）发出的通知，提取标题（发件人）与正文并复用现有 `RuleMatcher` 触发强提醒，解决国产 ROM 拦截「通知类短信（验证码、106/12123 政务号等）」导致 `SMS_RECEIVED` 收不到的问题。
+  - 新增 `SmsDedupFilter` 双通道防重机制：当同一条普通短信同时被 `SmsReceiver` 广播和通知栏捕获时，8 秒窗口内自动去重，避免重复响铃。
+  - 首页顶部补充**「通知使用权（Notification Access）」**状态检查与一键跳转授权引导（`ON_RESUME` 自动刷新）。
+- **改动**
+  - 短信监听升级为「`SMS_RECEIVED` 广播 + 系统短信通知栏」双通道协同（本版本仍只做短信监听，暂不接入微信/钉钉等第三方 App 通知），现有短信规则无需修改即可直接生效。
+- **删除**
+  - 无。
+
+### `0.0.1`
 - **新增**
   - 完成 Android 原生（Kotlin + Jetpack Compose）基础工程搭建与本地 JSON 规则/记录持久化。
   - 实现短信（SMS）监听触发器（`SmsReceiver` + 合并长短信），并预留 `APP_NOTIFICATION` 扩展枚举与统一事件模型 `IncomingEvent`。
@@ -28,12 +38,12 @@
 
 ### 后续版本安排（规划）
 
-- **`0.0.2`（待开发）**
-  - **新增**：接入 `NotificationListenerService`，支持监听指定 App（如微信、钉钉、邮件等）的通知并复用现有 `RuleMatcher` 触发强提醒；补充权限/通知使用权引导入口。
+- **`0.0.3`（待开发）**
+  - **新增**：基于已接入的 `NotificationListenerService`，扩展支持监听指定第三方 App（如微信、钉钉、邮件等）的通知。
   - **改动**：规则编辑器开放「触发来源」切换（`短信` / `App 通知`），按来源展示对应的筛选条件。
-  - **删除**：无（后续迭代按实际调整记录）。
+  - **删除**：无。
 
-- **`0.0.3`（规划）**
+- **`0.0.4`（规划）**
   - **新增**：国产 ROM 后台保活与自启动引导、电池优化白名单跳转、开机后状态检查。
   - **改动**：优化强提醒音量控制（可选自动拉高闹钟音量并在关闭后恢复）。
   - **删除**：无。

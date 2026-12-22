@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Telephony
 import com.smsalert.app.data.RuleMatcher
 import com.smsalert.app.data.RuleStore
+import com.smsalert.app.data.SmsDedupFilter
 import com.smsalert.app.model.IncomingEvent
 import com.smsalert.app.model.TriggerSource
 
@@ -35,6 +36,8 @@ class SmsReceiver : BroadcastReceiver() {
 
         val store = RuleStore(context)
         val matchedRule = RuleMatcher.findFirstMatch(store.loadRules(), event) ?: return
+
+        if (!SmsDedupFilter.shared.shouldTrigger(sender, body)) return
 
         AlertForegroundService.startAlert(
             context = context,
